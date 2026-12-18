@@ -34,7 +34,17 @@ jobs:
           tags: ssh-manager:ci
       - name: Check installed binaries and script syntax
         run: |
-          docker run --rm --platform "${{ matrix.platform }}" --entrypoint /bin/bash ssh-manager:ci -ec 'command -v ssh-manager; command -v mcp-ssh-manager; command -v supergateway; test -f /usr/local/lib/node_modules/mcp-ssh-manager/LICENSE; bash -n /opt/ssh-manager/start.sh; node --check /opt/ssh-manager/web-proxy.mjs; test "$(id -u)" != 0'
+          docker run --rm --platform "${{ matrix.platform }}" --entrypoint /bin/bash ssh-manager:ci -ec 'command -v ssh-manager; command -v mcp-ssh-manager; command -v supergateway; test -f /usr/local/lib/node_modules/mcp-ssh-manager/LICENSE; bash -n /opt/ssh-manager/start.sh; node --check /opt/ssh-manager/web-proxy.mjs; node --check /opt/ssh-manager/headless-control.mjs; test "$(id -u)" != 0'
+
+      - name: Test login wrapper with disposable upstream
+        run: node --test tests/web-auth.test.mjs
+
+      - name: Install Chromium for real browser smoke test
+        if: matrix.arch == 'amd64'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ssh-browser" --no-save --ignore-scripts playwright@1.56.1
+          "$RUNNER_TEMP/ssh-browser/node_modules/.bin/playwright" install --with-deps chromium
+          echo "CI_BROWSER_MODULE=$RUNNER_TEMP/ssh-browser/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
 
       - name: Run container smoke tests
         env:

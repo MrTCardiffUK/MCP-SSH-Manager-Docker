@@ -4,7 +4,7 @@ Use an isolated test deployment first. Do not connect an unrestricted administra
 
 ## Prepare the Docker host
 
-1. On the Docker host, create a private directory for the MCP bearer credential, owned by the administrator. Generate a unique random value (for example, `openssl rand -hex 32`) into a file with owner-only access. The container runs as UID 1000; make the file readable by that UID (for example, set owner UID 1000 and mode 0600). Do not commit, print, or copy the value into a stack file. This is distinct from SSH credentials and the per-start web control token.
+1. On the Docker host, create a private directory for the MCP bearer credential, owned by the administrator. Generate a unique random value (for example, `openssl rand -hex 32`) into a file with owner-only access. The container runs as UID 1000; make the file readable by that UID (for example, set owner UID 1000 and mode 0600). Do not commit, print, or copy the value into a stack file. Create a second private regular file for a strong unique web password (12–1024 characters; a randomly generated 32-character password is recommended). The same owner and mode requirements apply. Never reuse the MCP bearer key as the web password. Create both files before starting Compose; a missing bind mount source may otherwise become a directory.
 2. For a registry deployment, check the GitHub Actions publish job succeeded. Choose its reported candidate tag or preferably the verified manifest digest. GHCR package access follows GitHub registry settings; if it is not publicly readable, configure an authorized GHCR registry in Portainer. Do not change package visibility merely to deploy privately.
 3. Configure the stack environment:
    
@@ -12,15 +12,17 @@ Use an isolated test deployment first. Do not connect an unrestricted administra
    |---|---|
    | `SSH_MANAGER_IMAGE` | `ghcr.io/mrtcardiffuk/mcp-ssh-manager-docker:sha-<successful-commit>` (Portainer image stack only; use actual tag or digest) |
    | `WEB_ALLOWED_HOSTS` | `ssh-manager.home` (exact HTTPS hostname, including port if nonstandard) |
+   | `WEB_USERNAME` | operator username, e.g. `admin` |
+   | `WEB_PASSWORD_PATH` | absolute path to the protected web password file |
    | `MCP_API_KEY_PATH` | absolute path of the bearer key file on the Docker host |
    | `WEB_BIND_IP`, `MCP_BIND_IP` | default `127.0.0.1` |
    | `WEB_PORT`, `MCP_PORT` | defaults `8765`, `8766` |
 
-For Portainer, create a **test** stack with the contents of [compose.portainer.yaml](../compose.portainer.yaml), add the environment variables in the stack editor and deploy. For local development use `docker compose up -d --build` with a populated local `.env`. Never put the actual key in source control. Check the container is up and its logs report the control UI startup; those logs include a sensitive per-start access URL, so keep them private.
+For Portainer, create a **test** stack with the contents of [compose.portainer.yaml](../compose.portainer.yaml), add the environment variables in the stack editor and deploy. For local development use `docker compose up -d --build` with a populated local `.env`. Never put the actual key in source control. Check the container is up and its logs report the web login ready. The new image no longer logs the upstream token. Keep logs private regardless.
 
 ## Network and web access
 
-The web service on container port 8080 forwards to a control plane bound to container loopback. Configure a trusted HTTPS reverse proxy with independent operator authentication and preserve the exact external Host header. Forward streaming responses without buffering. The upstream control token is still required; retrieve the current access URL privately from the container log and use its token at the configured HTTPS hostname. Do not include query strings or Authorization headers in reverse-proxy access logs. Keep the token out of shell history, screenshots and shared bookmarks.
+The web service on container port 8080 forwards to a control plane bound to container loopback. Configure a trusted HTTPS reverse proxy, preserve the exact external Host header, and have the proxy overwrite `X-Forwarded-Proto` with `https` for TLS requests. Do not expose the raw backend to clients; use loopback or a dedicated Docker network reachable only by the trusted proxy. The forwarded header alone is not proof of TLS. Forward SSE without buffering. Open the HTTPS hostname and sign in with the configured username and web password. The rotating upstream token remains inside the wrapper. Sessions expire after eight hours or container restart; the username and password stay unchanged. Sign out using the button at the bottom right. Direct HTTP intentionally returns 426 rather than accepting a password. Avoid logging query strings, cookies, request bodies or Authorization headers. Additional proxy-side operator authentication is optional defense in depth.
 
 MCP listens on container port 8081, path `/mcp`, with bearer authentication. A reverse proxy for remote clients must use HTTPS, preserve the Authorization and MCP session/protocol headers, and support SSE/streamable HTTP without buffering. Do not expose either raw port to the Internet.
 

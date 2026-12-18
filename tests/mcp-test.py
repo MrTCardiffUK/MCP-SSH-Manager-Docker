@@ -77,7 +77,7 @@ def verify_fixture(headers=None, request_id=3, marker="docker-ci-marker"):
 def web(method, path, payload=None):
     req = urllib.request.Request("http://127.0.0.1:18765" + path,
         None if payload is None else json.dumps(payload).encode(),
-        {"Host": "ssh-manager.test", "X-Control-Token": os.environ["CI_CONTROL_TOKEN"],
+        {"Host": "ssh-manager.test", "X-Forwarded-Proto": "https", "Cookie": os.environ["CI_WEB_COOKIE"], "Origin": "https://ssh-manager.test",
          "Content-Type": "application/json"}, method=method)
     with urllib.request.urlopen(req, timeout=15) as response:
         return json.load(response)
@@ -98,7 +98,7 @@ if (!fixture || typeof fixture.password !== 'string' ||
 
 def verify_web_stream():
     req = urllib.request.Request("http://127.0.0.1:18765/api/events",
-        headers={"Host":"ssh-manager.test", "X-Control-Token":os.environ["CI_CONTROL_TOKEN"],
+        headers={"Host":"ssh-manager.test", "X-Forwarded-Proto":"https", "Cookie":os.environ["CI_WEB_COOKIE"], "Origin":"https://ssh-manager.test",
                  "Accept":"text/event-stream"})
     with urllib.request.urlopen(req, timeout=10) as response:
         assert "text/event-stream" in response.headers.get("Content-Type", "")

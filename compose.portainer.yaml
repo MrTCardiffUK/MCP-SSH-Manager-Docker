@@ -5,12 +5,15 @@ services:
     environment:
       WEB_ALLOWED_HOSTS: "${WEB_ALLOWED_HOSTS:?Set permitted HTTPS hostname}"
       MCP_API_KEY_FILE: /run/secrets/mcp_api_key
+      WEB_USERNAME: "${WEB_USERNAME:?Set operator username}"
+      WEB_PASSWORD_FILE: /run/secrets/web_password
     ports:
       - "${WEB_BIND_IP:-127.0.0.1}:${WEB_PORT:-8765}:8080"
       - "${MCP_BIND_IP:-127.0.0.1}:${MCP_PORT:-8766}:8081"
     volumes:
       - ssh_manager_data:/data
       - "${MCP_API_KEY_PATH:?Set absolute path to API key file}:/run/secrets/mcp_api_key:ro"
+      - "${WEB_PASSWORD_PATH:?Set absolute path to web password file}:/run/secrets/web_password:ro"
     tmpfs:
       - /run/ssh-manager:uid=1000,gid=1000,mode=0700
     cap_drop:

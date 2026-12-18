@@ -16,7 +16,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
-ssh-manager control --port 8082 &
+node /opt/ssh-manager/headless-control.mjs &
 pids+=("$!")
 for ((i=0;i<100;i++)); do
   test -S "$SSH_MANAGER_APPROVAL_SOCKET" && break
@@ -24,8 +24,6 @@ for ((i=0;i<100;i++)); do
   sleep 0.1
 done
 test -S "$SSH_MANAGER_APPROVAL_SOCKET"
-node /opt/ssh-manager/web-proxy.mjs &
-pids+=("$!")
 supergateway --stdio "mcp-ssh-manager" --outputTransport streamableHttp --stateful --host 0.0.0.0 --port 8081 --apiKeyFile "$MCP_API_KEY_FILE" &
 pids+=("$!")
 wait -n "${pids[@]}" || true
