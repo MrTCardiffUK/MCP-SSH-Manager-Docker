@@ -1,6 +1,8 @@
 FROM node:22-bookworm-slim
 ARG SSH_MANAGER_VERSION=4.4.12
 ARG SUPERGATEWAY_VERSION=4.5.0
+LABEL org.opencontainers.image.source="https://github.com/MrTCardiffUK/MCP-SSH-Manager-Docker" \
+      org.opencontainers.image.description="Experimental headless Docker wrapper for MCP SSH Manager"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssh-client rsync sshpass tini && rm -rf /var/lib/apt/lists/*
 RUN npm install --global --omit=dev --ignore-scripts mcp-ssh-manager@${SSH_MANAGER_VERSION} supergateway@${SUPERGATEWAY_VERSION} && npm cache clean --force
 ENV HOME=/home/node \

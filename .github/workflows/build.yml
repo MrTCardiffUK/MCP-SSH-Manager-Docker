@@ -18,12 +18,14 @@ jobs:
         include:
           - platform: linux/amd64
             runner: ubuntu-24.04
+            arch: amd64
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
+            arch: arm64
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           platforms: ${{ matrix.platform }}
@@ -32,7 +34,7 @@ jobs:
           tags: ssh-manager:ci
       - name: Check installed binaries and script syntax
         run: |
-          docker run --rm --platform "${{ matrix.platform }}" --entrypoint /bin/bash ssh-manager:ci -ec 'command -v ssh-manager; command -v mcp-ssh-manager; command -v supergateway; bash -n /opt/ssh-manager/start.sh; node --check /opt/ssh-manager/web-proxy.mjs; test "$(id -u)" != 0'
+          docker run --rm --platform "${{ matrix.platform }}" --entrypoint /bin/bash ssh-manager:ci -ec 'command -v ssh-manager; command -v mcp-ssh-manager; command -v supergateway; test -f /usr/local/lib/node_modules/mcp-ssh-manager/LICENSE; bash -n /opt/ssh-manager/start.sh; node --check /opt/ssh-manager/web-proxy.mjs; test "$(id -u)" != 0'
 
       - name: Run container smoke tests
         env:
@@ -42,7 +44,7 @@ jobs:
       - name: Fetch matching upstream test fixtures
         run: |
           mkdir -p upstream-tests
-          for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js; do
+          for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js test-host-key-verification.js test-policy.js test-logger-redaction.js; do
             curl --fail --silent --show-error --location "https://raw.githubusercontent.com/bvisible/mcp-ssh-manager/6bb6fcc9270540fdf9fc74612e7f8022a54357ec/tests/$test" -o "upstream-tests/$test"
           done
       - name: Run upstream engine tests inside packaged image
@@ -50,8 +52,53 @@ jobs:
           docker run --rm --platform "${{ matrix.platform }}" --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/upstream-tests:/usr/local/lib/node_modules/mcp-ssh-manager/tests:ro" --entrypoint /bin/bash ssh-manager:ci -ec '
             cd /usr/local/lib/node_modules/mcp-ssh-manager
             unset SSH_MANAGER_HOME SSH_MANAGER_VAULT SSH_MANAGER_APPROVAL_SOCKET SSH_MANAGER_KNOWN_HOSTS
-            for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js; do
+            for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js test-host-key-verification.js test-policy.js test-logger-redaction.js; do
               echo "Running $test"
               timeout 120 node "tests/$test"
             done
           '
+
+      - name: Save tested image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: docker save ssh-manager:ci | gzip -1 > tested-image.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: tested-image-${{ matrix.arch }}
+          path: tested-image.tar.gz
+          compression-level: 0
+          retention-days: 1
+  publish:
+    name: Publish tested candidate to GHCR
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: tested-image-*
+          path: images
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the exact images that passed CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for arch in amd64 arm64; do
+            docker load -i "images/tested-image-$arch/tested-image.tar.gz"
+            test "$(docker image inspect --format '{{.Architecture}}' ssh-manager:ci)" = "$arch"
+            docker tag ssh-manager:ci "$image:sha-$GITHUB_SHA-$arch"
+            docker push "$image:sha-$GITHUB_SHA-$arch"
+          done
+          docker buildx imagetools create \
+            --tag "$image:sha-$GITHUB_SHA" --tag "$image:edge" \
+            "$image:sha-$GITHUB_SHA-amd64" "$image:sha-$GITHUB_SHA-arm64"
+          docker buildx imagetools inspect "$image:sha-$GITHUB_SHA"
+          echo "Experimental candidate published: $image:sha-$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

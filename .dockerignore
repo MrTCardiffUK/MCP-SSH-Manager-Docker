@@ -1,0 +1,12 @@
+.git
+.github
+.env
+.env.*
+*.pem
+*.key
+secrets/
+data/
+upstream-tests/
+tests/
+docs/
+__pycache__/

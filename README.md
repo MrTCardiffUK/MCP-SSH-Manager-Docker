@@ -1,2 +1,19 @@
-# MCP-SSH-Manager-Docker
-Runs in docker instead. 
+# MCP SSH Manager — Docker
+
+A headless Docker distribution of [bvisible/mcp-ssh-manager](https://github.com/bvisible/mcp-ssh-manager). It packages the upstream SSH engine and control UI with a stateful Streamable HTTP MCP gateway, a protected web proxy and persistent configuration. Upstream engine 4.4.12 and Supergateway 4.5.0 are pinned.
+
+**Status: experimental release candidate.** CI validates Linux AMD64 and ARM64. Live Portainer/Hermes validation is still required; do not expose either port to the public Internet.
+
+## Start here
+
+- [Deployment and Portainer guide](docs/deployment.md)
+- [Hermes integration and on-demand tools](docs/hermes.md)
+- [Security model and limitations](docs/security-design.md)
+- [Final acceptance checklist](docs/acceptance.md)
+- [GitHub Actions results](../../actions)
+
+Local builds use `compose.yaml` and `.env.example`. Registry deployments use `compose.portainer.yaml` and the image tag/digest of a successful candidate. The two architectures are tested before the workflow publishes an image index; the publication job uploads the actual images tested, not an untested rebuild. `edge` is a moving experimental tag; pin the digest for deployment. No production `latest` tag is published.
+
+The daily upstream watch compares the npm latest versions against the Dockerfile pins. It reports differences without automatically updating or deploying anything. Review a new release, update the matching upstream test-fixture revision and rerun CI before upgrading.
+
+Upstream MCP SSH Manager is MIT-licensed; see its [license](https://github.com/bvisible/mcp-ssh-manager/blob/6bb6fcc9270540fdf9fc74612e7f8022a54357ec/LICENSE). This repository is a Docker wrapper, not an independent SSH engine.

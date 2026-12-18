@@ -1,0 +1,29 @@
+name: Watch upstream package releases
+on:
+  schedule:
+    - cron: '30 8 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upstream:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Compare installed pins with npm latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed=0
+          for entry in 'mcp-ssh-manager SSH_MANAGER_VERSION' 'supergateway SUPERGATEWAY_VERSION'; do
+            read -r package variable <<< "$entry"
+            pinned=$(sed -n "s/^ARG ${variable}=//p" Dockerfile)
+            current=$(npm view "$package" version --registry=https://registry.npmjs.org)
+            test -n "$pinned" && test -n "$current"
+            echo "$package: pinned $pinned; latest $current" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ "$current" != "$pinned" ]]; then changed=1; fi
+          done
+          if (( changed )); then
+            echo "::warning::Upstream version changed. Review release notes and update matching source test pins before rebuilding."
+            exit 1
+          fi

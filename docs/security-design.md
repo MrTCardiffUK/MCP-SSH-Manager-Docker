@@ -4,10 +4,19 @@ Status: experimental; not approved for production deployment.
 
 Upstream 4.4.12 binds the control plane to 127.0.0.1 and checks Host and a per-run control token on every HTTP request. See [control-plane.js](https://github.com/bvisible/mcp-ssh-manager/blob/main/src/control-plane.js).
 
-The proposed internal Node.js proxy must validate an explicitly configured external hostname and reject unexpected browser origins before rewriting Host for the loopback upstream. It must preserve upstream token validation, never inject a privileged token, and avoid logging query strings or credentials. Require HTTPS and independent authentication at the external reverse proxy for remote access. Default published ports to host loopback; do not expose the control plane directly to the Internet.
+The internal Node.js proxy must validate an explicitly configured external hostname and reject unexpected browser origins before rewriting Host for the loopback upstream. It must preserve upstream token validation, never inject a privileged token, and avoid logging query strings or credentials. Require HTTPS and independent authentication at the external reverse proxy for remote access. Default published ports to host loopback; do not expose the control plane directly to the Internet.
 
 Deny desktop installation/open/update and agent-engine switching endpoints in the headless distribution. Review local filesystem endpoints and limit container mounts to necessary application data. Never mount the Docker socket or host SSH keys. Run as non-root.
 
-Persist SSH_MANAGER_HOME and file-based vault key in a protected volume. Use a separate ephemeral approval socket directory shared by the engine and control plane. Never expose the socket over the network.
+Persist SSH_MANAGER_HOME, the file-based vault key and SSH_MANAGER_KNOWN_HOSTS in a protected volume. Use a separate ephemeral approval socket directory shared by the engine and control plane. Never expose the socket over the network.
 
 Before publishing: test invalid Host, cross-origin requests, missing/invalid tokens, desktop endpoint denial, streaming responses, command approval/denial, shutdown fail-closed behavior, vault persistence and concurrent MCP sessions. Do not claim remote access is supported until these tests pass.
+
+## Review findings and residual risks
+
+- The default bindings, explicit Host/Origin checks, authenticated upstream token, desktop/agent route deny-list and bearer-protected MCP gateway are defense in depth, not a multi-tenant authentication system. The control token identifies a privileged operator, not an ordinary user. The upstream local file browser and terminal are powerful administrative capabilities; do not grant web access to untrusted users.
+- SSH host trust is persisted separately from the vault at `/data/known_hosts`. Upstream uses trust on first use, so verify the initial server fingerprint out of band. Never accept an unexpected changed host key without investigation.
+- The vault encrypts credential fields, not host metadata. The master key is stored alongside the vault in the same protected data volume. Encryption therefore does not defend against an attacker with access to the entire volume or running container. Encrypt backups and restrict Docker/Portainer administrators.
+- MCP bearer access is powerful. Use dedicated least-privilege SSH accounts and per-server policy/approval; do not assume the Hermes tool allowlist is a server-side permission boundary. A reverse proxy must not log bearer headers or token-bearing URLs.
+- Upstream tests are pinned to the matching source revision and run inside the image without external networking. Actions versions are pinned to commits. Publishing is limited to main after both architecture jobs have passed, with package-write permission confined to the publication job. Top-level npm package versions are pinned; base-image and transitive dependency resolution can still change on rebuild. Use exact tested digest and review vulnerability findings before deploying.
+- No formal penetration test, independent dependency audit, or comprehensive proxy/recovery test on the NAS has been performed. In particular, the live approval timeout/unavailable broker case remains an explicit acceptance gate. See [final acceptance](acceptance.md).
