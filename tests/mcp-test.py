@@ -47,3 +47,50 @@ tools = call("tools/list", {}, 2)["tools"]
 assert tools, "No MCP tools discovered"
 assert all("name" in tool and "inputSchema" in tool for tool in tools)
 print("Authenticated MCP discovery passed:", len(tools), "tools")
+
+# Start an isolated SSH fixture using the packaged ssh2 dependency.
+import subprocess
+import time
+import secrets
+password = secrets.token_hex(24)
+fixture = r"""
+const {Server}=require('/usr/local/lib/node_modules/mcp-ssh-manager/node_modules/ssh2');
+const crypto=require('node:crypto');
+const key=crypto.generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs1',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}}).privateKey;
+const server=new Server({hostKeys:[key]},client=>{
+  client.on('error',()=>{});
+  client.on('authentication',ctx=>{
+    if(ctx.method==='password' && ctx.username==='fixture' && ctx.password===process.argv[1]) ctx.accept(); else ctx.reject();
+  });
+  client.on('ready',()=>client.on('session',accept=>accept().on('exec',(accept,reject,info)=>{
+    const stream=accept();
+    if(info.command.includes('printf docker-ci-marker')) {stream.write('docker-ci-marker');stream.exit(0);}
+    else {stream.exit(1);}
+    stream.end();
+  })));
+});
+server.listen(22222,'127.0.0.1',()=>console.log('fixture-ready'));
+"""
+proc = subprocess.Popen(["docker","exec","ssh-manager-smoke","node","-e",fixture,password],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+try:
+    import select
+    assert select.select([proc.stdout],[],[],15)[0], "SSH fixture startup timed out"
+    assert proc.stdout.readline().strip() == "fixture-ready"
+    import os
+    token = os.environ["CI_CONTROL_TOKEN"]
+    def web(method, path, payload=None):
+        req = urllib.request.Request("http://127.0.0.1:18765"+path,
+            None if payload is None else json.dumps(payload).encode(),
+            {"Host":"ssh-manager.test","X-Control-Token":token,"Content-Type":"application/json"},method=method)
+        with urllib.request.urlopen(req,timeout=15) as response:
+            return json.load(response)
+    assert web("POST","/api/servers",{"name":"ci_fixture","host":"127.0.0.1","port":22222,"user":"fixture","password":password,"approval":"never"})["ok"]
+    listed = call("tools/call",{"name":"ssh_list_servers","arguments":{}},3)
+    assert not listed.get("isError") and "ci_fixture" in json.dumps(listed)
+    executed = call("tools/call",{"name":"ssh_execute","arguments":{"server":"ci_fixture","command":"printf docker-ci-marker","timeout":10000}},4)
+    assert not executed.get("isError") and "docker-ci-marker" in json.dumps(executed), "SSH execution failed"
+    assert web("DELETE","/api/servers?name=ci_fixture")["ok"]
+    print("End-to-end web vault and MCP SSH execution passed")
+finally:
+    proc.terminate()
+    proc.wait(timeout=10)
