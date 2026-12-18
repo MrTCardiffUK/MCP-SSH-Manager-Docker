@@ -38,3 +38,20 @@ jobs:
         env:
           TEST_PLATFORM: ${{ matrix.platform }}
         run: bash tests/smoke.sh
+
+      - name: Fetch matching upstream test fixtures
+        run: |
+          mkdir -p upstream-tests
+          for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js; do
+            curl --fail --silent --show-error --location "https://raw.githubusercontent.com/bvisible/mcp-ssh-manager/6bb6fcc9270540fdf9fc74612e7f8022a54357ec/tests/$test" -o "upstream-tests/$test"
+          done
+      - name: Run upstream engine tests inside packaged image
+        run: |
+          docker run --rm --platform "${{ matrix.platform }}" --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/upstream-tests:/usr/local/lib/node_modules/mcp-ssh-manager/tests:ro" --entrypoint /bin/bash ssh-manager:ci -ec '
+            cd /usr/local/lib/node_modules/mcp-ssh-manager
+            unset SSH_MANAGER_HOME SSH_MANAGER_VAULT SSH_MANAGER_APPROVAL_SOCKET
+            for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js; do
+              echo "Running $test"
+              timeout 120 node "tests/$test"
+            done
+          '
