@@ -5,16 +5,23 @@ secret=$(mktemp)
 printf '%s' 'ci-only-test-key-not-for-deployment' > "$secret"
 chmod 644 "$secret"
 cleanup() {
+  local rc=$?
+  if ((rc != 0)); then docker logs "$name" 2>&1 | sed -E "s/(token=)[^ &]+/\\1[REDACTED]/g" || true; fi
   docker rm -f "$name" >/dev/null 2>&1 || true
   rm -f "$secret"
 }
 trap cleanup EXIT
-docker run -d --name "$name" -e WEB_ALLOWED_HOSTS=ssh-manager.test -e MCP_API_KEY_FILE=/run/secrets/mcp_api_key -v "$secret:/run/secrets/mcp_api_key:ro" --tmpfs /run/ssh-manager:uid=1000,gid=1000,mode=0700 --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:18765:8080 -p 127.0.0.1:18766:8081 ssh-manager:ci
+docker run -d --platform "${TEST_PLATFORM:-linux/amd64}" --name "$name" -e WEB_ALLOWED_HOSTS=ssh-manager.test -e MCP_API_KEY_FILE=/run/secrets/mcp_api_key -v "$secret:/run/secrets/mcp_api_key:ro" --tmpfs /run/ssh-manager:uid=1000,gid=1000,mode=0700 --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:18765:8080 -p 127.0.0.1:18766:8081 ssh-manager:ci
 web=http://127.0.0.1:18765
-for i in {1..60}; do
-  if curl -s --max-time 2 -o /dev/null -H 'Host: ssh-manager.test' "$web/"; then break; fi
+ready=0
+for i in {1..120}; do
+  test "$(docker inspect -f '{{.State.Running}}' "$name")" = true || exit 1
+  web_status=$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' -H 'Host: ssh-manager.test' "$web/" || true)
+  mcp_status=$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:18766/mcp || true)
+  if [[ "$web_status" == 401 && "$mcp_status" == 401 ]]; then ready=1; break; fi
   sleep 1
 done
+test "$ready" = 1 || { echo "Services not ready: web=$web_status mcp=$mcp_status"; exit 1; }
 expect() {
   local expected=$1; shift
   local actual
