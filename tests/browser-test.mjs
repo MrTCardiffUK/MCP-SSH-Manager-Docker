@@ -40,6 +40,9 @@ try {
   const session = cookies.find(c => c.name === '__Host-ssh_manager_session');
   assert(session?.httpOnly && session?.secure && session?.sameSite === 'Strict');
   assert.deepEqual(errors, []);
+  // The disposable empty vault opens the upstream welcome dialog, which
+  // intentionally hides background controls from the accessibility tree.
+  await page.getByRole('button',{name:'I’ll explore first', exact:true}).click();
   await page.getByRole('button',{name:'Sign out', exact:true}).click();
   await page.waitForURL('**/login', {waitUntil:'domcontentloaded'});
   assert.equal(await page.evaluate(async()=> (await fetch('/api/state')).status),401);
