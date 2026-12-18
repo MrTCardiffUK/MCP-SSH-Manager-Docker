@@ -27,3 +27,6 @@ jobs:
       - name: Check installed binaries and script syntax
         run: |
           docker run --rm --platform "${{ matrix.platform }}" --entrypoint /bin/bash ssh-manager:ci -ec 'command -v ssh-manager; command -v mcp-ssh-manager; command -v supergateway; bash -n /opt/ssh-manager/start.sh; node --check /opt/ssh-manager/web-proxy.mjs; test "$(id -u)" != 0'
+
+      - name: Run container smoke tests
+        run: bash tests/smoke.sh
