@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 name=ssh-manager-smoke
+volume=ssh-manager-smoke-data
 secret=$(mktemp)
 printf '%s' 'ci-only-test-key-not-for-deployment' > "$secret"
 chmod 644 "$secret"
@@ -8,10 +9,15 @@ cleanup() {
   local rc=$?
   if ((rc != 0)); then docker logs "$name" 2>&1 | sed -E "s/(token=)[^ &]+/\\1[REDACTED]/g" || true; fi
   docker rm -f "$name" >/dev/null 2>&1 || true
+  docker volume rm "$volume" >/dev/null 2>&1 || true
   rm -f "$secret"
 }
 trap cleanup EXIT
-docker run -d --platform "${TEST_PLATFORM:-linux/amd64}" --name "$name" -e WEB_ALLOWED_HOSTS=ssh-manager.test -e MCP_API_KEY_FILE=/run/secrets/mcp_api_key -v "$secret:/run/secrets/mcp_api_key:ro" --tmpfs /run/ssh-manager:uid=1000,gid=1000,mode=0700 --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:18765:8080 -p 127.0.0.1:18766:8081 ssh-manager:ci
+docker volume create "$volume" >/dev/null
+run_container() {
+docker run -d --platform "${TEST_PLATFORM:-linux/amd64}" --name "$name" -e WEB_ALLOWED_HOSTS=ssh-manager.test -e MCP_API_KEY_FILE=/run/secrets/mcp_api_key -v "$volume:/data" -v "$secret:/run/secrets/mcp_api_key:ro" --tmpfs /run/ssh-manager:uid=1000,gid=1000,mode=0700 --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:18765:8080 -p 127.0.0.1:18766:8081 ssh-manager:ci
+}
+run_container
 web=http://127.0.0.1:18765
 ready=0
 for i in {1..120}; do
@@ -52,6 +58,18 @@ expect 403 "${auth[@]}" -X POST "$web/api/agents/use"
 echo 'Authenticated web tests passed'
 # Exercise the authenticated MCP protocol using the host Python runtime.
 python3 tests/mcp-test.py
+docker exec "$name" sh -ec 'umask 077; printf persistence-test > /data/.ci-persistence'
 docker stop -t 10 "$name" >/dev/null
 test "$(docker inspect -f '{{.State.Running}}' "$name")" = false
+docker rm "$name" >/dev/null
+run_container
+ready=0
+for i in {1..120}; do
+  test "$(docker inspect -f '{{.State.Running}}' "$name")" = true || exit 1
+  if docker exec "$name" test -S /run/ssh-manager/approval.sock && [[ "$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' -H 'Host: ssh-manager.test' "$web/" || true)" == 401 ]]; then ready=1; break; fi
+  sleep 1
+done
+test "$ready" = 1
+docker exec "$name" sh -ec 'test "$(cat /data/.ci-persistence)" = persistence-test'
+echo 'Volume persistence and approval socket recreation passed'
 echo 'Smoke tests passed'
