@@ -65,7 +65,7 @@ export function createWebProxy({ allowedHosts, username, password, upstreamPort,
   timer.unref();
 
   const server = http.createServer(async (req, res) => {
-    const base = {'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-frame-options':'DENY'};
+    const base = {'cache-control':'no-store','referrer-policy':'same-origin','x-content-type-options':'nosniff','x-frame-options':'DENY'};
     const send = (status, body = '', headers = {}) => {
       if (res.destroyed || res.headersSent) return;
       res.writeHead(status, {...base, ...headers}); res.end(body);

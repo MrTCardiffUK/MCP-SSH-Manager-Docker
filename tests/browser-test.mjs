@@ -22,11 +22,15 @@ try {
   const context = await browser.newContext({ignoreHTTPSErrors:true}); // disposable local TLS fixture only
   const page = await context.newPage();
   const errors = [];
+  page.on('response', response => {
+    const url = new URL(response.url());
+    if (url.origin === 'https://127.0.0.1:18767') console.log('Browser:', response.request().method(), url.pathname, response.status());
+  });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('https://127.0.0.1:18767/');
   await page.getByLabel('Username').fill('ci-admin');
   await page.getByLabel('Password').fill(process.env.CI_WEB_PASSWORD);
-  await Promise.all([page.waitForURL('https://127.0.0.1:18767/'),page.getByRole('button',{name:'Sign in'}).click()]);
+  await Promise.all([page.waitForURL('https://127.0.0.1:18767/', {waitUntil:'domcontentloaded'}),page.getByRole('button',{name:'Sign in'}).click()]);
   await page.waitForFunction(() => document.querySelector('#root')?.children.length > 0 &&
     !document.querySelector('#root > [role="status"]') && document.querySelector('#root').innerText.trim().length > 20, undefined, {timeout:20000});
   assert.equal(new URL(page.url()).search,'');
@@ -37,7 +41,7 @@ try {
   assert(session?.httpOnly && session?.secure && session?.sameSite === 'Strict');
   assert.deepEqual(errors, []);
   await page.getByRole('button',{name:'Sign out', exact:true}).click();
-  await page.waitForURL('**/login');
+  await page.waitForURL('**/login', {waitUntil:'domcontentloaded'});
   assert.equal(await page.evaluate(async()=> (await fetch('/api/state')).status),401);
   console.log('HTTPS browser login, rendered upstream UI, authenticated API and logout passed');
 } finally {
