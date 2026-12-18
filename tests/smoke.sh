@@ -57,7 +57,7 @@ expect 403 "${auth[@]}" -X POST "$web/api/desktop/install"
 expect 403 "${auth[@]}" -X POST "$web/api/agents/use"
 echo 'Authenticated web tests passed'
 # Exercise the authenticated MCP protocol using the host Python runtime.
-python3 tests/mcp-test.py
+CI_CONTROL_TOKEN="$token" python3 tests/mcp-test.py
 docker exec "$name" sh -ec 'umask 077; printf persistence-test > /data/.ci-persistence'
 docker stop -t 10 "$name" >/dev/null
 test "$(docker inspect -f '{{.State.Running}}' "$name")" = false
