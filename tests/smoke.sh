@@ -15,7 +15,7 @@ cleanup() {
 trap cleanup EXIT
 docker volume create "$volume" >/dev/null
 run_container() {
-docker run -d --platform "${TEST_PLATFORM:-linux/amd64}" --name "$name" -e WEB_ALLOWED_HOSTS=ssh-manager.test -e MCP_API_KEY_FILE=/run/secrets/mcp_api_key -v "$volume:/data" -v "$secret:/run/secrets/mcp_api_key:ro" --tmpfs /run/ssh-manager:uid=1000,gid=1000,mode=0700 --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:18765:8080 -p 127.0.0.1:18766:8081 ssh-manager:ci
+docker run -d --platform "${TEST_PLATFORM:-linux/amd64}" --name "$name" -e SSH_MANAGER_APPROVAL_TIMEOUT_MS=5000 -e WEB_ALLOWED_HOSTS=ssh-manager.test -e MCP_API_KEY_FILE=/run/secrets/mcp_api_key -v "$volume:/data" -v "$secret:/run/secrets/mcp_api_key:ro" --tmpfs /run/ssh-manager:uid=1000,gid=1000,mode=0700 --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:18765:8080 -p 127.0.0.1:18766:8081 ssh-manager:ci
 }
 run_container
 web=http://127.0.0.1:18765
