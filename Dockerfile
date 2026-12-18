@@ -1,9 +1,17 @@
 FROM node:22-bookworm-slim
 ARG SSH_MANAGER_VERSION=4.4.12
+ARG SUPERGATEWAY_VERSION=4.5.0
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssh-client rsync sshpass tini && rm -rf /var/lib/apt/lists/*
-RUN npm install --global --omit=dev --ignore-scripts mcp-ssh-manager@${SSH_MANAGER_VERSION} && npm cache clean --force
-ENV HOME=/home/node
+RUN npm install --global --omit=dev --ignore-scripts mcp-ssh-manager@${SSH_MANAGER_VERSION} supergateway@${SUPERGATEWAY_VERSION} && npm cache clean --force
+ENV HOME=/home/node \
+    SSH_MANAGER_HOME=/data \
+    SSH_MANAGER_VAULT=/data/vault.json \
+    SSH_MANAGER_KEY_SOURCE=file \
+    SSH_MANAGER_APPROVAL_SOCKET=/run/ssh-manager/approval.sock
+RUN mkdir -p /data /run/ssh-manager /opt/ssh-manager && chown node:node /data /run/ssh-manager && chmod 700 /data /run/ssh-manager
+COPY web-proxy.mjs start.sh /opt/ssh-manager/
 WORKDIR /home/node
 USER node
-ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["ssh-manager", "control"]
+EXPOSE 8080 8081
+ENTRYPOINT ["/usr/bin/tini", "-g", "--"]
+CMD ["/bin/bash", "/opt/ssh-manager/start.sh"]
