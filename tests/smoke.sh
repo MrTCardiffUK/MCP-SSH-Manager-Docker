@@ -37,6 +37,19 @@ expect 403 -H 'Host: ssh-manager.test' "$web/api/desktop/install"
 expect 403 -H 'Host: ssh-manager.test' "$web/api/agents/use"
 expect 401 -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' http://127.0.0.1:18766/mcp
 test "$(docker inspect -f '{{.State.Running}}' "$name")" = true
+# Obtain the ephemeral control token from the isolated test container only.
+token=$(docker logs "$name" 2>&1 | sed -nE 's/.*[?&]token=([A-Za-z0-9_-]+).*/\1/p' | head -n 1)
+test -n "$token" || { echo "Control token not found"; exit 1; }
+auth=(-H 'Host: ssh-manager.test' -H "X-Control-Token: $token")
+expect 200 "${auth[@]}" "$web/"
+expect 200 "${auth[@]}" "$web/app.js"
+expect 200 "${auth[@]}" "$web/app.css"
+expect 200 "${auth[@]}" "$web/api/state"
+expect 200 "${auth[@]}" -H 'Origin: https://ssh-manager.test' "$web/api/state"
+expect 403 "${auth[@]}" -H 'Origin: https://evil.test' "$web/api/state"
+expect 403 "${auth[@]}" -X POST "$web/api/desktop/install"
+expect 403 "${auth[@]}" -X POST "$web/api/agents/use"
+echo 'Authenticated web tests passed'
 # Exercise the authenticated MCP protocol using the host Python runtime.
 python3 tests/mcp-test.py
 docker stop -t 10 "$name" >/dev/null
