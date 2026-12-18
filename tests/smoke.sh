@@ -30,6 +30,8 @@ expect 403 -H 'Host: ssh-manager.test' "$web/api/desktop/install"
 expect 403 -H 'Host: ssh-manager.test' "$web/api/agents/use"
 expect 401 -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' http://127.0.0.1:18766/mcp
 test "$(docker inspect -f '{{.State.Running}}' "$name")" = true
+# Exercise the authenticated MCP protocol using the host Python runtime.
+python3 tests/mcp-test.py
 docker stop -t 10 "$name" >/dev/null
 test "$(docker inspect -f '{{.State.Running}}' "$name")" = false
 echo 'Smoke tests passed'
