@@ -89,6 +89,32 @@ try:
     assert not listed.get("isError") and "ci_fixture" in json.dumps(listed)
     executed = call("tools/call",{"name":"ssh_execute","arguments":{"server":"ci_fixture","command":"printf docker-ci-marker","timeout":10000}},4)
     assert not executed.get("isError") and "docker-ci-marker" in json.dumps(executed), json.dumps(executed).replace(password, "[redacted]")
+    # Exercise actual approval decisions through the authenticated web API.
+    from concurrent.futures import ThreadPoolExecutor
+    assert web("POST","/api/servers",{"name":"ci_fixture","host":"127.0.0.1","port":22222,"user":"fixture","password":password,"approval":"always"})["ok"]
+    def execute(request_id):
+        return call("tools/call",{"name":"ssh_execute","arguments":{"server":"ci_fixture","command":"printf docker-ci-marker","timeout":10000}},request_id)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        for request_id, decision in [(5,"allow"),(6,"deny")]:
+            future = pool.submit(execute,request_id)
+            deadline = time.monotonic()+10
+            pending = []
+            while time.monotonic()<deadline:
+                pending = web("GET","/api/state")["pending"]
+                if pending:
+                    break
+                assert not future.done(), "Command completed before approval"
+                time.sleep(0.1)
+            assert len(pending)==1, "Expected one pending approval"
+            assert not future.done(), "Command completed before decision"
+            assert web("POST","/api/decide",{"id":pending[0]["id"],"decision":decision})["ok"]
+            result = future.result(timeout=20)
+            if decision=="allow":
+                assert not result.get("isError") and "docker-ci-marker" in json.dumps(result)
+            else:
+                assert result.get("isError"), "Denied command did not return an error"
+            assert not web("GET","/api/state")["pending"]
+            print("End-to-end approval "+decision+" passed")
     assert web("DELETE","/api/servers?name=ci_fixture")["ok"]
     print("End-to-end web vault and MCP SSH execution passed")
 finally:
