@@ -12,6 +12,8 @@ ENV HOME=/home/node \
     SSH_MANAGER_KNOWN_HOSTS=/data/known_hosts \
     SSH_MANAGER_APPROVAL_SOCKET=/run/ssh-manager/approval.sock
 RUN mkdir -p /data /run/ssh-manager /opt/ssh-manager && chown node:node /data /run/ssh-manager && chmod 700 /data /run/ssh-manager
+# Keep system OpenSSH (e.g. rsync) and the SSH engine on the same trust store.
+RUN install -d -o node -g node -m 0700 /home/node/.ssh && ln -s /data/known_hosts /home/node/.ssh/known_hosts
 COPY web-proxy.mjs start.sh /opt/ssh-manager/
 WORKDIR /home/node
 USER node

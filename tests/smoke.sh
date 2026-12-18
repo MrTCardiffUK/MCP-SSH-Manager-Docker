@@ -77,6 +77,7 @@ for i in {1..120}; do
 done
 test "$ready" = 1
 docker exec "$name" sh -ec 'test "$(cat /data/.ci-persistence)" = persistence-test'
+docker exec "$name" test -s /home/node/.ssh/known_hosts
 echo 'Volume persistence and approval socket recreation passed'
 # The replacement has a fresh control token and new MCP session.
 token=$(docker logs "$name" 2>&1 | sed -nE 's/.*[?&]token=([A-Za-z0-9_-]+).*/\1/p' | head -n 1)
