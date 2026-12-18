@@ -60,7 +60,7 @@ const key=crypto.generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncodin
 const server=new Server({hostKeys:[key]},client=>{
   client.on('error',()=>{});
   client.on('authentication',ctx=>{
-    if(ctx.method==='password' && ctx.username==='fixture' && ctx.password===process.argv[1]) ctx.accept(); else ctx.reject();
+    if(ctx.method==='password' && ctx.username==='fixture' && ctx.password===process.argv[1]) ctx.accept(); else ctx.reject(['password']);
   });
   client.on('ready',()=>client.on('session',accept=>accept().on('exec',(accept,reject,info)=>{
     const stream=accept();
@@ -88,7 +88,7 @@ try:
     listed = call("tools/call",{"name":"ssh_list_servers","arguments":{}},3)
     assert not listed.get("isError") and "ci_fixture" in json.dumps(listed)
     executed = call("tools/call",{"name":"ssh_execute","arguments":{"server":"ci_fixture","command":"printf docker-ci-marker","timeout":10000}},4)
-    assert not executed.get("isError") and "docker-ci-marker" in json.dumps(executed), "SSH execution failed"
+    assert not executed.get("isError") and "docker-ci-marker" in json.dumps(executed), json.dumps(executed).replace(password, "[redacted]")
     assert web("DELETE","/api/servers?name=ci_fixture")["ok"]
     print("End-to-end web vault and MCP SSH execution passed")
 finally:
