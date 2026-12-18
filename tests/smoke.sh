@@ -2,7 +2,13 @@
 set -euo pipefail
 name=ssh-manager-smoke
 volume=ssh-manager-smoke-data
-secret=$(mktemp)
+tmp=$(mktemp -d)
+secret="$tmp/mcp-key"
+CI_FIXTURE_KEY="$tmp/fixture.pem"
+export CI_FIXTURE_KEY
+openssl genrsa -traditional -out "$CI_FIXTURE_KEY" 2048 2>/dev/null
+CI_FIXTURE_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(24))')
+export CI_FIXTURE_PASSWORD
 printf '%s' 'ci-only-test-key-not-for-deployment' > "$secret"
 chmod 644 "$secret"
 cleanup() {
@@ -10,7 +16,7 @@ cleanup() {
   if ((rc != 0)); then docker logs "$name" 2>&1 | sed -E "s/(token=)[^ &]+/\\1[REDACTED]/g" || true; fi
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker volume rm "$volume" >/dev/null 2>&1 || true
-  rm -f "$secret"
+  rm -rf "$tmp"
 }
 trap cleanup EXIT
 docker volume create "$volume" >/dev/null
@@ -57,7 +63,7 @@ expect 403 "${auth[@]}" -X POST "$web/api/desktop/install"
 expect 403 "${auth[@]}" -X POST "$web/api/agents/use"
 echo 'Authenticated web tests passed'
 # Exercise the authenticated MCP protocol using the host Python runtime.
-CI_CONTROL_TOKEN="$token" python3 tests/mcp-test.py
+CI_CONTROL_TOKEN="$token" python3 tests/mcp-test.py before
 docker exec "$name" sh -ec 'umask 077; printf persistence-test > /data/.ci-persistence'
 docker stop -t 10 "$name" >/dev/null
 test "$(docker inspect -f '{{.State.Running}}' "$name")" = false
@@ -72,4 +78,8 @@ done
 test "$ready" = 1
 docker exec "$name" sh -ec 'test "$(cat /data/.ci-persistence)" = persistence-test'
 echo 'Volume persistence and approval socket recreation passed'
+# The replacement has a fresh control token and new MCP session.
+token=$(docker logs "$name" 2>&1 | sed -nE 's/.*[?&]token=([A-Za-z0-9_-]+).*/\1/p' | head -n 1)
+test -n "$token"
+CI_CONTROL_TOKEN="$token" python3 tests/mcp-test.py after
 echo 'Smoke tests passed'

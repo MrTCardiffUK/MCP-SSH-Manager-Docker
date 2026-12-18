@@ -49,7 +49,7 @@ jobs:
         run: |
           docker run --rm --platform "${{ matrix.platform }}" --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/upstream-tests:/usr/local/lib/node_modules/mcp-ssh-manager/tests:ro" --entrypoint /bin/bash ssh-manager:ci -ec '
             cd /usr/local/lib/node_modules/mcp-ssh-manager
-            unset SSH_MANAGER_HOME SSH_MANAGER_VAULT SSH_MANAGER_APPROVAL_SOCKET
+            unset SSH_MANAGER_HOME SSH_MANAGER_VAULT SSH_MANAGER_APPROVAL_SOCKET SSH_MANAGER_KNOWN_HOSTS
             for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js; do
               echo "Running $test"
               timeout 120 node "tests/$test"

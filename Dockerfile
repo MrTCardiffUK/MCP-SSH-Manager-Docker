@@ -7,6 +7,7 @@ ENV HOME=/home/node \
     SSH_MANAGER_HOME=/data \
     SSH_MANAGER_VAULT=/data/vault.json \
     SSH_MANAGER_KEY_SOURCE=file \
+    SSH_MANAGER_KNOWN_HOSTS=/data/known_hosts \
     SSH_MANAGER_APPROVAL_SOCKET=/run/ssh-manager/approval.sock
 RUN mkdir -p /data /run/ssh-manager /opt/ssh-manager && chown node:node /data /run/ssh-manager && chmod 700 /data /run/ssh-manager
 COPY web-proxy.mjs start.sh /opt/ssh-manager/
