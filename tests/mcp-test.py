@@ -43,20 +43,28 @@ def call(method, params=None, request_id=None, headers=None):
         assert result.get("id") == request_id, result
         return result["result"]
 
-def initialize():
+def initialize(stateful=True):
     headers = base_headers.copy()
     result = call("initialize", {
         "protocolVersion": "2025-03-26",
         "capabilities": {},
         "clientInfo": {"name": "docker-ci", "version": "1"},
     }, 1, headers)
-    assert "Mcp-Session-Id" in headers, "Missing stateful session ID"
+    assert ("Mcp-Session-Id" in headers) == stateful, "Unexpected MCP session ID behavior"
     headers["MCP-Protocol-Version"] = result["protocolVersion"]
     call("notifications/initialized", headers=headers)
     tools = call("tools/list", {}, 2, headers)["tools"]
     assert tools and all("name" in t and "inputSchema" in t for t in tools)
     assert {"ssh_list_servers", "ssh_execute"} <= {t["name"] for t in tools}
     return headers
+
+if len(sys.argv) > 1 and sys.argv[1] == "stateless":
+    headers = initialize(stateful=False)
+    result = call("tools/call", {"name": "ssh_list_servers", "arguments": {}}, 3, headers)
+    assert not result.get("isError"), "Stateless read-only tool call failed"
+    assert "Mcp-Session-Id" not in headers
+    print("Authenticated stateless MCP discovery and read-only tool call passed")
+    sys.exit(0)
 
 primary = initialize()
 print("Authenticated MCP discovery passed")

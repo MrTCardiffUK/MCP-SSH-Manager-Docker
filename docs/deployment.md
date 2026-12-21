@@ -26,6 +26,8 @@ The web service on container port 8080 forwards to a control plane bound to cont
 
 MCP listens on container port 8081, path `/mcp`, with bearer authentication. A reverse proxy for remote clients must use HTTPS, preserve the Authorization and MCP session/protocol headers, and support SSE/streamable HTTP without buffering. Do not expose either raw port to the Internet.
 
+For clients or gateways that have difficulty with stateful MCP transport, set `MCP_STATEFUL: "false"` in the service environment and recreate the container. This leaves the endpoint, bearer authentication, web login and persistent volume unchanged. Stateless requests start independent SSH Manager processes; in-memory SSH sessions, tunnels, command history and background process tracking may not survive between requests. Use `true` or omit the variable to restore the original behavior. Cloudflare MCP Portal compatibility must be verified separately.
+
 On the same Docker host, a separate trusted Docker network may connect Hermes to the MCP container by service name; default Compose networks are separate per stack. If using a shared network, limit membership to the trusted client and proxy and keep host-published ports loopback-only. Use HTTPS when traffic leaves that host. The proxy itself must be able to reach the container; a proxy in another container cannot reach the host's loopback address simply by using its own loopback. Do not disable TLS verification to fix a private CA problem; install the CA.
 
 ## Persistence and recovery

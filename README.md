@@ -1,6 +1,6 @@
 # MCP SSH Manager — Docker
 
-A headless Docker distribution of [bvisible/mcp-ssh-manager](https://github.com/bvisible/mcp-ssh-manager). It packages the upstream SSH engine and control UI with a stateful Streamable HTTP MCP gateway, a protected web proxy and persistent configuration. Upstream engine 4.4.12 and Supergateway 4.5.0 are pinned.
+A headless Docker distribution of [bvisible/mcp-ssh-manager](https://github.com/bvisible/mcp-ssh-manager). It packages the upstream SSH engine and control UI with a configurable Streamable HTTP MCP gateway (stateful by default), a protected web proxy and persistent configuration. Upstream engine 4.4.12 and Supergateway 4.5.0 are pinned.
 
 **Status: experimental release candidate.** CI validates Linux AMD64 and ARM64. Live Portainer/Hermes validation is still required; do not expose either port to the public Internet.
 

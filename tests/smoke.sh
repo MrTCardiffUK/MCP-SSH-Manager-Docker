@@ -25,7 +25,7 @@ cleanup() {
 trap cleanup EXIT
 docker volume create "$volume" >/dev/null
 run_container() {
-docker run -d --platform "${TEST_PLATFORM:-linux/amd64}" --name "$name" -e SSH_MANAGER_APPROVAL_TIMEOUT_MS=5000 -e WEB_ALLOWED_HOSTS=ssh-manager.test,127.0.0.1:18767 -e WEB_USERNAME=ci-admin -e WEB_PASSWORD_FILE=/run/secrets/web_password -v "$websecret:/run/secrets/web_password:ro" -e MCP_API_KEY_FILE=/run/secrets/mcp_api_key -v "$volume:/data" -v "$secret:/run/secrets/mcp_api_key:ro" --tmpfs /run/ssh-manager:uid=1000,gid=1000,mode=0700 --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:18765:8080 -p 127.0.0.1:18766:8081 ssh-manager:ci
+docker run -d --platform "${TEST_PLATFORM:-linux/amd64}" --name "$name" -e SSH_MANAGER_APPROVAL_TIMEOUT_MS=5000 -e WEB_ALLOWED_HOSTS=ssh-manager.test,127.0.0.1:18767 -e WEB_USERNAME=ci-admin -e WEB_PASSWORD_FILE=/run/secrets/web_password -v "$websecret:/run/secrets/web_password:ro" -e MCP_API_KEY_FILE=/run/secrets/mcp_api_key -v "$volume:/data" -v "$secret:/run/secrets/mcp_api_key:ro" --tmpfs /run/ssh-manager:uid=1000,gid=1000,mode=0700 --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:18765:8080 -p 127.0.0.1:18766:8081 "$@" ssh-manager:ci
 }
 run_container
 web=http://127.0.0.1:18765
@@ -113,4 +113,18 @@ echo 'Volume persistence and approval socket recreation passed'
 expect 401 "${host[@]}" -H "Cookie: $old_cookie" "$web/api/state"
 login
 CI_WEB_COOKIE="$cookie" python3 tests/mcp-test.py after
+# Test the explicit stateless mode without changing the default stateful checks.
+docker stop -t 10 "$name" >/dev/null
+docker rm "$name" >/dev/null
+run_container -e MCP_STATEFUL=false
+ready=0
+for i in {1..120}; do
+  test "$(docker inspect -f '{{.State.Running}}' "$name")" = true || exit 1
+  if [[ "$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:18766/mcp || true)" == 401 ]]; then ready=1; break; fi
+  sleep 1
+done
+test "$ready" = 1
+expect 401 -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' http://127.0.0.1:18766/mcp
+expect 405 -H 'Authorization: Bearer ci-only-test-key-not-for-deployment' -H 'Accept: text/event-stream' http://127.0.0.1:18766/mcp
+python3 tests/mcp-test.py stateless
 echo 'Smoke tests passed'
