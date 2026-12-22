@@ -1,5 +1,5 @@
 FROM node:22-bookworm-slim
-ARG SSH_MANAGER_VERSION=4.4.12
+ARG SSH_MANAGER_VERSION=4.4.16
 ARG SUPERGATEWAY_VERSION=4.5.0
 LABEL org.opencontainers.image.source="https://github.com/MrTCardiffUK/MCP-SSH-Manager-Docker" \
       org.opencontainers.image.description="Experimental headless Docker wrapper for MCP SSH Manager"
