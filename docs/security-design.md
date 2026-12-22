@@ -2,7 +2,7 @@
 
 Status: experimental; not approved for production deployment.
 
-Upstream 4.4.12 binds the control plane to 127.0.0.1 and checks Host and a per-run control token on every HTTP request. See [control-plane.js](https://github.com/bvisible/mcp-ssh-manager/blob/main/src/control-plane.js).
+Upstream 4.4.16 binds the control plane to 127.0.0.1 and checks Host and a per-run control token on every HTTP request. See [control-plane.js](https://github.com/bvisible/mcp-ssh-manager/blob/099d7e893e5058b7012babecdb50343047e84419/src/control-plane.js).
 
 The internal Node.js proxy must validate an explicitly configured external hostname and reject unexpected browser origins before rewriting Host for the loopback upstream. The headless wrapper embeds the upstream ControlPlane and keeps its freshly generated token in memory. An independent operator login is required before any API request reaches upstream; the proxy discards client-supplied token parameters and headers. The original UI assets are served only after authentication, without embedding upstream tokens. Require HTTPS and a trusted reverse proxy that overwrites X-Forwarded-Proto; keep raw backend access restricted to that proxy. Default published ports to host loopback; do not expose the control plane directly to the Internet.
 

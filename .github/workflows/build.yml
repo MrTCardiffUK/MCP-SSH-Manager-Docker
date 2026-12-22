@@ -36,8 +36,8 @@ jobs:
         run: |
           docker run --rm --platform "${{ matrix.platform }}" --entrypoint /bin/bash ssh-manager:ci -ec 'command -v ssh-manager; command -v mcp-ssh-manager; command -v supergateway; test -f /usr/local/lib/node_modules/mcp-ssh-manager/LICENSE; bash -n /opt/ssh-manager/start.sh; node --check /opt/ssh-manager/web-proxy.mjs; node --check /opt/ssh-manager/headless-control.mjs; test "$(id -u)" != 0'
 
-      - name: Test login wrapper with disposable upstream
-        run: node --test tests/web-auth.test.mjs
+      - name: Test login wrapper and upstream notifications
+        run: node --test tests/web-auth.test.mjs tests/upstream-watch.test.mjs
 
       - name: Install Chromium for real browser smoke test
         if: matrix.arch == 'amd64'
@@ -54,17 +54,17 @@ jobs:
       - name: Fetch matching upstream test fixtures
         run: |
           mkdir -p upstream-tests
-          for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js test-host-key-verification.js test-policy.js test-logger-redaction.js; do
-            curl --fail --silent --show-error --location "https://raw.githubusercontent.com/bvisible/mcp-ssh-manager/6bb6fcc9270540fdf9fc74612e7f8022a54357ec/tests/$test" -o "upstream-tests/$test"
+          for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js test-host-key-verification.js test-policy.js test-logger-redaction.js test-mongo-filter-escapes.js test-policy-forms.js test-policy-redirects.js test-windows-quoting.js; do
+            curl --fail --silent --show-error --location "https://raw.githubusercontent.com/bvisible/mcp-ssh-manager/099d7e893e5058b7012babecdb50343047e84419/tests/$test" -o "upstream-tests/$test"
           done
       - name: Run upstream engine tests inside packaged image
         run: |
           docker run --rm --platform "${{ matrix.platform }}" --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/upstream-tests:/usr/local/lib/node_modules/mcp-ssh-manager/tests:ro" --entrypoint /bin/bash ssh-manager:ci -ec '
             cd /usr/local/lib/node_modules/mcp-ssh-manager
             unset SSH_MANAGER_HOME SSH_MANAGER_VAULT SSH_MANAGER_APPROVAL_SOCKET SSH_MANAGER_KNOWN_HOSTS
-            for test in test-vault-recovery.js test-approval.js test-ssh-connection.js test-terminal.js test-host-key-verification.js test-policy.js test-logger-redaction.js; do
+            for test in tests/test-*.js; do
               echo "Running $test"
-              timeout 120 node "tests/$test"
+              timeout 120 node "$test"
             done
           '
 
